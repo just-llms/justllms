@@ -41,18 +41,33 @@ class CompletionResponse(BaseResponse):
         self.fallback_used: bool = False
         self.fallback_attempts: Optional[List[Dict[str, Any]]] = None
 
+    def _message_to_dict(self, message: Message) -> Dict[str, Any]:
+        """Serialize a Message for ``to_dict`` output."""
+        data: Dict[str, Any] = {
+            "role": message.role.value if hasattr(message.role, "value") else message.role,
+            "content": message.content,
+        }
+        if message.name:
+            data["name"] = message.name
+        if message.function_call:
+            data["function_call"] = message.function_call
+        if message.tool_calls:
+            data["tool_calls"] = message.tool_calls
+        if message.tool_call_id:
+            data["tool_call_id"] = message.tool_call_id
+        if message.tool_name:
+            data["tool_name"] = message.tool_name
+        return data
+
     def to_dict(self) -> Dict[str, Any]:
         """Convert response to dictionary."""
-        return {
+        result: Dict[str, Any] = {
             "id": self.id,
             "model": self.model,
             "choices": [
                 {
                     "index": choice.index,
-                    "message": {
-                        "role": choice.message.role,
-                        "content": choice.message.content,
-                    },
+                    "message": self._message_to_dict(choice.message),
                     "finish_reason": choice.finish_reason,
                 }
                 for choice in self.choices
@@ -74,6 +89,13 @@ class CompletionResponse(BaseResponse):
             "fallback_attempts": self.fallback_attempts,
             "cached": self.cached,
         }
+        if self.tools_used is not None:
+            result["tools_used"] = self.tools_used
+        if self.tool_execution_history is not None:
+            result["tool_execution_history"] = self.tool_execution_history
+        if self.tool_execution_cost is not None:
+            result["tool_execution_cost"] = self.tool_execution_cost
+        return result
 
     @property
     def content(self) -> str:
