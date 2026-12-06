@@ -36,8 +36,11 @@ def validate_messages(  # noqa: C901
 
     for i, msg in enumerate(messages):
         if isinstance(msg, Message):
-            validated_messages.append(msg)
-        elif isinstance(msg, dict):
+            # Run pre-built Message objects through the same dict validation path
+            # so empty-content and conversation-flow rules apply consistently.
+            msg = msg.model_dump(mode="json", exclude_none=True)
+
+        if isinstance(msg, dict):
             # Validate required fields
             if "role" not in msg:
                 raise ValidationError(f"Message {i} missing required field 'role'")

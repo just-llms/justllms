@@ -1,4 +1,6 @@
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Sequence, Union
+
+from justllms.core.models import Message
 
 try:
     import tiktoken
@@ -109,14 +111,19 @@ class TokenCounter:
 
     def count_messages_tokens(
         self,
-        messages: List[Dict[str, Any]],
+        messages: Sequence[Union[Dict[str, Any], Message]],
         model: Optional[str] = None,
     ) -> int:
         """Count tokens in a list of messages."""
         total_tokens = 0
         per_message_tokens = 4  # Overhead per message
 
-        for message in messages:
+        for raw_message in messages:
+            if isinstance(raw_message, Message):
+                message = raw_message.model_dump(mode="json", exclude_none=True)
+            else:
+                message = raw_message
+
             # Count role tokens
             role = message.get("role", "")
             total_tokens += self.count_tokens(role, model)
@@ -144,6 +151,12 @@ class TokenCounter:
             if message.get("function_call"):
                 total_tokens += self.count_tokens(str(message["function_call"]), model)
 
+            if message.get("tool_calls"):
+                total_tokens += self.count_tokens(str(message["tool_calls"]), model)
+
+            if message.get("tool_call_id"):
+                total_tokens += self.count_tokens(message["tool_call_id"], model)
+
         # Add base prompt tokens
         total_tokens += 3  # Every reply is primed with <|start|>assistant<|message|>
 
@@ -155,7 +168,7 @@ _token_counter = TokenCounter()
 
 
 def count_tokens(
-    text: Union[str, List[Dict[str, Any]]],
+    text: Union[str, Sequence[Union[Dict[str, Any], Message]]],
     model: Optional[str] = None,
 ) -> int:
     """Count tokens in text or messages."""
