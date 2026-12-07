@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 import httpx
 
 from justllms.core.models import Choice, Message, ModelInfo, ProviderConfig, Usage
-from justllms.exceptions import ProviderError
+from justllms.exceptions import ProviderError, TimeoutError
 
 if TYPE_CHECKING:
     from justllms.core.streaming import SyncStreamResponse
@@ -262,6 +262,15 @@ class BaseProvider(ABC):
                         )
 
                     return response.json()  # type: ignore[no-any-return]
+            except httpx.TimeoutException as exc:
+                if attempt == self.config.max_retries - 1:
+                    raise TimeoutError(
+                        f"{self.name} API request timed out after {timeout_config}s",
+                        provider=self.name,
+                        timeout_seconds=timeout_config,
+                    ) from exc
+                last_exc = exc
+                time.sleep(self.config.retry_delay)
             except (httpx.RequestError, ProviderError) as exc:
                 if not _is_retryable_http_error(exc) or attempt == self.config.max_retries - 1:
                     raise
