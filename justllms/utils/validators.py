@@ -35,9 +35,12 @@ def validate_messages(  # noqa: C901
     validated_messages = []
 
     for i, msg in enumerate(messages):
+        # Re-run dict validation for Message instances so conversation rules
+        # (user turn required, empty content, tool turns) cannot be bypassed.
         if isinstance(msg, Message):
-            validated_messages.append(msg)
-        elif isinstance(msg, dict):
+            msg = msg.model_dump(mode="json", exclude_none=True)
+
+        if isinstance(msg, dict):
             # Validate required fields
             if "role" not in msg:
                 raise ValidationError(f"Message {i} missing required field 'role'")
