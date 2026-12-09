@@ -1,6 +1,7 @@
 import json
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from justllms.core.base import DEFAULT_TIMEOUT, BaseProvider, BaseResponse
 from justllms.core.models import Choice, Message, ModelInfo, Usage
@@ -9,6 +10,34 @@ from justllms.core.streaming import StreamChunk, SyncStreamResponse
 from justllms.tools.adapters.base import BaseToolAdapter
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_azure_endpoint(config: Any) -> Tuple[str, str]:
+    """Derive the Azure base URL and resource name from provider config.
+
+    Accepts ``endpoint`` (Azure-specific) or the shared ``api_base`` /
+    ``base_url`` fields normalized by :class:`ProviderConfig`.
+    """
+    endpoint = (
+        getattr(config, "endpoint", None)
+        or getattr(config, "api_base", None)
+        or getattr(config, "base_url", None)
+    )
+    resource_name = getattr(config, "resource_name", None)
+
+    if endpoint:
+        azure_base_url = endpoint.rstrip("/")
+        if ".openai.azure.com" in endpoint:
+            match = re.match(r"https?://([^.]+)\.openai\.azure\.com", endpoint)
+            resolved_resource = match.group(1) if match else "azure-openai"
+        else:
+            resolved_resource = "azure-openai"
+        return azure_base_url, resolved_resource
+
+    if resource_name:
+        return f"https://{resource_name}.openai.azure.com", resource_name
+
+    raise ValueError("Azure OpenAI requires 'endpoint', 'api_base', 'base_url', or 'resource_name'")
 
 
 class AzureOpenAIResponse(BaseResponse):
@@ -193,29 +222,7 @@ class AzureOpenAIProvider(BaseProvider):
         if not config.api_key:
             raise ValueError("Azure OpenAI API key is required")
 
-        endpoint = getattr(config, "endpoint", None)
-        resource_name = getattr(config, "resource_name", None)
-
-        # TODO: refine this logic. not exactly good read
-        if endpoint:
-            # Extract from endpoint URL like "https://my-resource.openai.azure.com/"
-            self.azure_base_url = endpoint.rstrip("/")
-            # Try to extract resource name from endpoint
-            if ".openai.azure.com" in endpoint:
-                import re
-
-                match = re.match(r"https?://([^.]+)\.openai\.azure\.com", endpoint)
-                if match:
-                    self.resource_name = match.group(1)
-                else:
-                    self.resource_name = "azure-openai"
-            else:
-                self.resource_name = "azure-openai"
-        elif resource_name:
-            self.resource_name = resource_name
-            self.azure_base_url = f"https://{self.resource_name}.openai.azure.com"
-        else:
-            raise ValueError("Either 'endpoint' or 'resource_name' is required for Azure OpenAI")
+        self.azure_base_url, self.resource_name = _resolve_azure_endpoint(config)
 
         self.api_version = getattr(config, "api_version", "2024-02-15-preview")
         self.deployment_mapping = getattr(config, "deployment_mapping", {})
