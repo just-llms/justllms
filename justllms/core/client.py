@@ -556,10 +556,19 @@ class Client:
         if cache_enabled and self.cache is not None:
             cached_data = self.cache.get(provider_name, model, messages, kwargs)
             if cached_data is not None:
+                cached_provider = cached_data.get("provider")
+                if cached_provider is None or cached_provider == provider_name:
+                    logger.debug(
+                        "Response cache hit for provider '%s', model '%s'", provider_name, model
+                    )
+                    return _response_from_cache_dict(cached_data)
                 logger.debug(
-                    "Response cache hit for provider '%s', model '%s'", provider_name, model
+                    "Ignoring cache entry for provider '%s', model '%s': "
+                    "stored response came from provider '%s' (fallback)",
+                    provider_name,
+                    model,
+                    cached_provider,
                 )
-                return _response_from_cache_dict(cached_data)
 
         completion_response = self._complete_with_fallback(
             messages=messages,
@@ -569,7 +578,7 @@ class Client:
             **kwargs,
         )
 
-        if cache_enabled and self.cache is not None:
+        if cache_enabled and self.cache is not None and not completion_response.fallback_used:
             self.cache.set(
                 provider_name,
                 model,
