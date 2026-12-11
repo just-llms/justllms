@@ -422,3 +422,69 @@ class TestClientCaching:
         assert stats["hits"] == 0
         assert stats["misses"] == 0
         assert stats["size"] == 0
+
+    def test_fallback_response_not_cached(self):
+        """Failover results must not be stored under the primary provider key."""
+        from justllms.exceptions import ProviderError
+
+        class NamedFakeProvider(FakeProvider):
+            def __init__(self, provider_name: str) -> None:
+                super().__init__()
+                self._provider_name = provider_name
+
+            @property
+            def name(self) -> str:
+                return self._provider_name
+
+        primary = NamedFakeProvider("a")
+
+        def primary_complete(
+            messages: List[Message],
+            model: str,
+            timeout: Optional[float] = None,
+            **kwargs: Any,
+        ) -> BaseResponse:
+            raise ProviderError("down", status_code=503)
+
+        primary.complete = primary_complete  # type: ignore[method-assign]
+        backup = NamedFakeProvider("b")
+
+        config: Dict[str, Any] = {
+            "providers": {"a": {"enabled": True}, "b": {"enabled": True}},
+            "routing": {"fallback_chain": ["b/fake-model"]},
+            "cache": {"enabled": True},
+        }
+        client = Client(config=config, providers={"a": primary, "b": backup})
+        messages = [{"role": "user", "content": "hello"}]
+
+        first = client.completion.create(messages=messages, provider="a")
+        second = client.completion.create(messages=messages, provider="a")
+
+        assert first.provider == "b"
+        assert first.fallback_used is True
+        assert first.cached is False
+        assert second.fallback_used is True
+        assert second.cached is False
+        assert backup.call_count == 2
+
+    def test_ignores_cache_entry_with_mismatched_provider(self):
+        """Legacy poisoned entries (fallback body under primary key) are skipped."""
+        from justllms.cache.manager import _response_to_cache_dict
+
+        client, provider = _make_client({"enabled": True})
+        messages = [Message(role=Role.USER, content="hello")]
+        params: Dict[str, Any] = {}
+
+        base_response = provider.complete(messages=messages, model="fake-model")
+        poisoned = _response_to_cache_dict(client._wrap_completion_response(base_response, "other"))
+        assert client.cache is not None
+        client.cache.set("fake", "fake-model", messages, params, poisoned)
+
+        response = client.completion.create(
+            messages=[{"role": "user", "content": "hello"}],
+            provider="fake",
+        )
+        # One call to build the poisoned payload, one live provider call after cache skip.
+        assert provider.call_count == 2
+        assert response.cached is False
+        assert response.provider == "fake"
