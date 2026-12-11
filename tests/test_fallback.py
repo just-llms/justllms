@@ -408,3 +408,58 @@ class TestClientFallback:
         )
         assert response.provider == "b"
         assert response.fallback_used is True
+
+    def test_fallback_response_not_written_to_cache(self):
+        """Failover answers must not be cached under the primary provider key."""
+        provider_a = FakeProvider(
+            "a",
+            ["model-a"],
+            behavior=always_raise(ProviderError("rate limited", status_code=429)),
+        )
+        provider_b = FakeProvider("b", ["model-b"])
+        config = {
+            "providers": {"a": {"enabled": True}, "b": {"enabled": True}},
+            "routing": {"fallback_chain": ["b/model-b"]},
+            "cache": {"enabled": True},
+        }
+        client = Client(config, providers={"a": provider_a, "b": provider_b})
+        messages = [{"role": "user", "content": "hi"}]
+
+        first = client.completion.create(messages=messages, model="a/model-a")
+        assert first.provider == "b"
+        assert first.fallback_used is True
+        assert client.cache is not None
+        assert client.cache.stats["size"] == 0
+
+        second = client.completion.create(messages=messages, model="a/model-a")
+        assert second.provider == "b"
+        assert len(provider_b.calls) == 2
+
+    def test_primary_recovery_after_failed_fallback_attempt(self):
+        """When the primary recovers, a new request should not reuse a stale failover cache hit."""
+        state = {"fail": True}
+
+        def a_behavior(model: str) -> BaseResponse:
+            if state["fail"]:
+                raise ProviderError("rate limited", status_code=429)
+            return make_response(model, "from-primary")
+
+        provider_a = FakeProvider("a", ["model-a"], behavior=a_behavior)
+        provider_b = FakeProvider("b", ["model-b"], behavior=lambda m: make_response(m, "from-fallback"))
+        config = {
+            "providers": {"a": {"enabled": True}, "b": {"enabled": True}},
+            "routing": {"fallback_chain": ["b/model-b"]},
+            "cache": {"enabled": True},
+        }
+        client = Client(config, providers={"a": provider_a, "b": provider_b})
+        messages = [{"role": "user", "content": "hi"}]
+
+        failed = client.completion.create(messages=messages, model="a/model-a")
+        assert failed.content == "from-fallback"
+
+        state["fail"] = False
+        recovered = client.completion.create(messages=messages, model="a/model-a")
+        assert recovered.provider == "a"
+        assert recovered.content == "from-primary"
+        assert recovered.fallback_used is False
+        assert len(provider_a.calls) == 2
