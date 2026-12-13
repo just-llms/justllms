@@ -6,6 +6,7 @@ import httpx
 
 from justllms.core.models import Choice, Message, ModelInfo, ProviderConfig, Usage
 from justllms.exceptions import ProviderError
+from justllms.exceptions import TimeoutError as JustLLMsTimeoutError
 
 if TYPE_CHECKING:
     from justllms.core.streaming import SyncStreamResponse
@@ -264,10 +265,22 @@ class BaseProvider(ABC):
                     return response.json()  # type: ignore[no-any-return]
             except (httpx.RequestError, ProviderError) as exc:
                 if not _is_retryable_http_error(exc) or attempt == self.config.max_retries - 1:
+                    if isinstance(exc, httpx.TimeoutException):
+                        raise JustLLMsTimeoutError(
+                            f"{self.name} API request timed out: {exc}",
+                            provider=self.name,
+                            timeout_seconds=timeout_config,
+                        ) from exc
                     raise
                 last_exc = exc
                 time.sleep(self.config.retry_delay)
 
+        if isinstance(last_exc, httpx.TimeoutException):
+            raise JustLLMsTimeoutError(
+                f"{self.name} API request timed out: {last_exc}",
+                provider=self.name,
+                timeout_seconds=timeout_config,
+            ) from last_exc
         raise last_exc  # pragma: no cover
 
     def _extract_raw_response(
