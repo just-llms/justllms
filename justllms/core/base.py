@@ -361,6 +361,8 @@ class BaseProvider(ABC):
 
             if hasattr(msg, "tool_call_id") and msg.tool_call_id:
                 formatted_msg["tool_call_id"] = msg.tool_call_id
+            if hasattr(msg, "tool_name") and msg.tool_name:
+                formatted_msg["tool_name"] = msg.tool_name
 
             formatted.append(formatted_msg)
 

@@ -1,3 +1,4 @@
+import json
 from typing import Any, Dict, List, Optional, Union
 
 try:
@@ -143,6 +144,21 @@ class TokenCounter:
 
             if message.get("function_call"):
                 total_tokens += self.count_tokens(str(message["function_call"]), model)
+
+            if message.get("tool_calls"):
+                tool_calls_text = json.dumps(
+                    message["tool_calls"],
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    default=str,
+                )
+                total_tokens += self.count_tokens(tool_calls_text, model)
+
+            if message.get("tool_call_id"):
+                total_tokens += self.count_tokens(str(message["tool_call_id"]), model)
+
+            if message.get("tool_name"):
+                total_tokens += self.count_tokens(str(message["tool_name"]), model)
 
         # Add base prompt tokens
         total_tokens += 3  # Every reply is primed with <|start|>assistant<|message|>
