@@ -434,6 +434,8 @@ class Client:
                 timeout=timeout,
                 **kwargs,
             )
+            provider_instance = self.providers[provider_name]
+            self._estimate_and_set_cost(tool_response, provider_instance, selected_model)
             self.usage.record(provider_name, selected_model, tool_response.usage)
             return tool_response
 

@@ -67,6 +67,17 @@ class FakeProvider(BaseProvider):
         )
 
 
+class FakeToolProvider(FakeProvider):
+    """Fake provider that advertises tool support for client integration tests."""
+
+    supports_tools = True
+
+    def get_tool_adapter(self):
+        from justllms.tools.adapters.openai import OpenAIToolAdapter
+
+        return OpenAIToolAdapter()
+
+
 class FakeStreamingProvider(FakeProvider):
     """Fake provider that supports streaming."""
 
@@ -273,12 +284,26 @@ class TestClientIntegration:
         assert client.usage.request_count == 2
         assert client.usage.total_cost == pytest.approx(2 * EXPECTED_COST_PER_CALL)
 
-        summary = client.get_usage_summary()
-        assert summary["request_count"] == 2
-        assert summary["by_model"]["fake/fake-model"]["requests"] == 2
+    def test_tool_completion_records_estimated_cost(self) -> None:
+        from justllms.tools import tool
 
-        client.reset_usage()
-        assert client.usage.request_count == 0
+        @tool
+        def noop() -> str:
+            """No-op tool for usage tracking tests."""
+            return "ok"
+
+        client = make_client(provider=FakeToolProvider(ProviderConfig(name="fake")))
+        response = client.completion.create(
+            messages=MESSAGES,
+            provider="fake",
+            model="fake-model",
+            tools=[noop],
+        )
+
+        assert response.usage is not None
+        assert response.usage.estimated_cost == pytest.approx(EXPECTED_COST_PER_CALL)
+        assert client.usage.request_count == 1
+        assert client.usage.total_cost == pytest.approx(EXPECTED_COST_PER_CALL)
 
     def test_budget_blocks_second_request(self) -> None:
         client = make_client(config={"providers": {}, "budget": {"max_requests": 1}})

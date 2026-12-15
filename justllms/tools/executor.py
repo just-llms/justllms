@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _run_tool_worker(
-    result_queue: mp.Queue[Tuple[str, Any]],
+    result_queue: "mp.Queue[Tuple[str, Any]]",
     func: Callable[..., Any],
     kwargs: Dict[str, Any],
 ) -> None:
@@ -154,7 +154,7 @@ class ToolExecutor:
     ) -> Tuple[Any, Optional[str], bool]:
         """Execute a picklable callable in a subprocess that can be terminated."""
         ctx = mp.get_context("spawn")
-        result_queue: mp.Queue[Tuple[str, Any]] = ctx.Queue()
+        result_queue = ctx.Queue()
         process = ctx.Process(
             target=_run_tool_worker,
             args=(result_queue, callable_fn, validated_args),
