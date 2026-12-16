@@ -37,6 +37,31 @@ class Usage(BaseModel):
     estimated_cost: Optional[float] = None
 
 
+def merge_usages(*parts: Optional["Usage"]) -> Optional["Usage"]:
+    """Combine usage from multiple LLM turns (e.g. a tool-calling loop).
+
+    Token counts are summed. ``estimated_cost`` is summed when any input usage
+    sets it; missing costs in individual turns count as zero.
+    """
+    present = [usage for usage in parts if usage is not None]
+    if not present:
+        return None
+
+    prompt_tokens = sum(usage.prompt_tokens for usage in present)
+    completion_tokens = sum(usage.completion_tokens for usage in present)
+    total_tokens = sum(usage.total_tokens for usage in present)
+    estimated_cost: Optional[float] = None
+    if any(usage.estimated_cost is not None for usage in present):
+        estimated_cost = sum(usage.estimated_cost or 0.0 for usage in present)
+
+    return Usage(
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        total_tokens=total_tokens,
+        estimated_cost=estimated_cost,
+    )
+
+
 class Choice(BaseModel):
     """Response choice."""
 

@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Union, overload
 
 from justllms.core.base import BaseResponse
-from justllms.core.models import Choice, Message, Usage
+from justllms.core.models import Choice, Message, Usage, merge_usages
 from justllms.utils.validators import validate_messages
 
 if TYPE_CHECKING:
@@ -396,6 +396,7 @@ class Completion:
         # Track execution history
         execution_history: List[Any] = []
         conversation_messages = list(messages)  # Copy to avoid mutation
+        accumulated_usage: Optional[Usage] = None
 
         # Execution loop
         for iteration in range(max_iterations):
@@ -408,6 +409,7 @@ class Completion:
                 timeout=timeout,
                 **kwargs,
             )
+            accumulated_usage = merge_usages(accumulated_usage, response.usage)
 
             # Extract tool calls - reconstruct full response dict for adapter
             # Adapters need choices, which are extracted into response.choices
@@ -439,7 +441,7 @@ class Completion:
                     id=response.id,
                     model=response.model,
                     choices=response.choices,
-                    usage=response.usage,
+                    usage=accumulated_usage,
                     created=response.created,
                     system_fingerprint=response.system_fingerprint,
                     provider=provider,
@@ -462,7 +464,7 @@ class Completion:
                     id=response.id,
                     model=response.model,
                     choices=response.choices,
-                    usage=response.usage,
+                    usage=accumulated_usage,
                     created=response.created,
                     system_fingerprint=response.system_fingerprint,
                     provider=provider,
@@ -506,7 +508,7 @@ class Completion:
             id=response.id if "response" in locals() else "unknown",
             model=model,
             choices=response.choices if "response" in locals() else [],
-            usage=response.usage if "response" in locals() else None,
+            usage=accumulated_usage,
             provider=provider,
         )
         final_response.tool_execution_history = execution_history
