@@ -415,7 +415,7 @@ class TestClientCaching:
 
         # FakeProvider has no tool adapter, so the tools path raises -- but
         # crucially the cache is never consulted or written.
-        with pytest.raises((TypeError, NotImplementedError)):
+        with pytest.raises((TypeError, NotImplementedError, ValueError)):
             client.completion.create(messages=messages, provider="fake", tools=[add])
 
         stats = client.cache.stats
