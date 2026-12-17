@@ -17,7 +17,7 @@ from justllms.core.models import (
     Role,
     Usage,
 )
-from justllms.exceptions import ConfigurationError, ProviderError
+from justllms.exceptions import BudgetExceededError, ConfigurationError, ProviderError
 
 
 def _msg(content: str, role: Role = Role.USER) -> Message:
@@ -295,6 +295,33 @@ class TestClientCaching:
         # Cost is estimated before caching, so it round-trips too.
         assert first.usage.estimated_cost == pytest.approx(0.001 * 10 / 1000 + 0.002 * 5 / 1000)
         assert second.usage.estimated_cost == first.usage.estimated_cost
+
+    def test_cache_hit_served_when_budget_limit_reached(self):
+        """Cached responses must not be blocked by pre-flight budget checks."""
+        provider = FakeProvider()
+        client = Client(
+            config={
+                "providers": {},
+                "cache": {"enabled": True},
+                "budget": {"max_requests": 1},
+            },
+            providers={"fake": provider},
+        )
+        messages = [{"role": "user", "content": "hello"}]
+
+        client.completion.create(messages=messages, provider="fake")
+        assert provider.call_count == 1
+
+        cached = client.completion.create(messages=messages, provider="fake")
+        assert cached.cached is True
+        assert provider.call_count == 1
+
+        with pytest.raises(BudgetExceededError):
+            client.completion.create(
+                messages=[{"role": "user", "content": "new prompt"}],
+                provider="fake",
+            )
+        assert provider.call_count == 1
 
     def test_cache_hit_via_routed_path(self):
         client, provider = _make_client({"enabled": True})

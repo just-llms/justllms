@@ -273,6 +273,8 @@ class Client:
             CompletionResponse from the first provider in the chain that succeeds,
             with fallback metadata populated when failover engaged.
         """
+        self._ensure_budget_allows_live_request()
+
         executor = FallbackExecutor(self.config.routing)
         use_fallback = fallback_override if fallback_override is not None else executor.enabled
 
@@ -327,6 +329,15 @@ class Client:
         """Reset accumulated usage (also resets budget accounting)."""
         self.usage.reset()
 
+    def _ensure_budget_allows_live_request(self) -> None:
+        """Block requests that would call a provider when a budget limit is reached.
+
+        Cache hits and other paths that do not consume new provider quota skip this
+        check (see ``_complete_non_streaming``).
+        """
+        if self.budget is not None:
+            self.budget.check()
+
     def _create_completion(
         self,
         messages: List[Message],
@@ -364,11 +375,6 @@ class Client:
                           completion request fails, or if streaming is requested
                           but the provider doesn't support it.
         """
-        # Pre-flight budget check: blocks this request if a limit was already
-        # reached by previous requests (the crossing request itself completes).
-        if self.budget is not None:
-            self.budget.check()
-
         # Per-request failover override; popped so it never reaches provider payloads.
         fallback_override: Optional[bool] = kwargs.pop("fallback", None)
 
@@ -420,6 +426,8 @@ class Client:
             max_iterations = kwargs.pop("max_iterations", self.config.routing.max_tool_iterations)
             timeout = kwargs.pop("timeout", None)
 
+            self._ensure_budget_allows_live_request()
+
             # Call tool-enabled completion. Usage tracking counts the final
             # response only; intermediate tool-loop LLM calls inside
             # Completion._create_with_tools are not recorded individually.
@@ -469,6 +477,8 @@ class Client:
                         f"Use stream=False or switch to a streaming-capable provider.{streaming_hint}"
                     )
 
+                self._ensure_budget_allows_live_request()
+
                 # Stream with specified provider
                 stream_response = provider_instance.stream(
                     messages=messages, model=selected_model, **kwargs
@@ -494,6 +504,8 @@ class Client:
             provider_name, selected_model = self.router.route_streaming(
                 messages=messages, providers=self.providers, model=model, **kwargs
             )
+
+            self._ensure_budget_allows_live_request()
 
             # Stream with routed provider
             provider_instance = self.providers[provider_name]
