@@ -216,6 +216,29 @@ class TestDiskCache:
         assert stats["size"] == 1
         cache.close()
 
+    def test_corrupt_or_invalid_entries_evicted(self, tmp_path):
+        cache = DiskCache(path=tmp_path / "cache.db")
+        cache.set("good", {"v": 1})
+        now = time.time()
+        with cache._lock:
+            cache._conn.execute(
+                "INSERT OR REPLACE INTO response_cache (key, value, expires_at, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                ("bad-json", "not-json{{{", None, now),
+            )
+            cache._conn.execute(
+                "INSERT OR REPLACE INTO response_cache (key, value, expires_at, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                ("not-dict", "[1, 2, 3]", None, now),
+            )
+            cache._conn.commit()
+
+        assert cache.get("bad-json") is None
+        assert cache.get("not-dict") is None
+        assert cache.get("good") == {"v": 1}
+        assert cache.stats["size"] == 1
+        cache.close()
+
 
 # ---------------------------------------------------------------------------
 # Client integration
