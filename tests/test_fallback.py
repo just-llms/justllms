@@ -11,12 +11,10 @@ from justllms.core.models import Choice, Message, ModelInfo, ProviderConfig, Rol
 from justllms.exceptions import (
     AuthenticationError,
     ConfigurationError,
+    JustLLMsTimeoutError,
     ProviderError,
     RateLimitError,
     ValidationError,
-)
-from justllms.exceptions import (
-    TimeoutError as JustLLMsTimeoutError,
 )
 from justllms.reliability import FallbackAttempt, FallbackExecutor, classify_error
 

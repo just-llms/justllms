@@ -15,10 +15,10 @@ import httpx
 
 from justllms.exceptions import (
     AuthenticationError,
+    JustLLMsTimeoutError,
     ProviderError,
     RateLimitError,
 )
-from justllms.exceptions import TimeoutError as JustLLMsTimeoutError
 
 if TYPE_CHECKING:
     from justllms.core.base import BaseProvider

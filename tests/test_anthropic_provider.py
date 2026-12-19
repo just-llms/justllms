@@ -180,9 +180,7 @@ def test_supports_streaming():
 def test_format_tool_calls_message_preserves_real_text():
     tool_calls = [ToolCall(id="toolu_1", name="get_weather", arguments={"location": "Paris"})]
 
-    message = AnthropicToolAdapter().format_tool_calls_message(
-        tool_calls, content="some real text"
-    )
+    message = AnthropicToolAdapter().format_tool_calls_message(tool_calls, content="some real text")
 
     assert message is not None
     text_blocks = [b for b in message.content if b.get("type") == "text"]
