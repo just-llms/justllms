@@ -81,8 +81,8 @@ class RateLimitError(ProviderError):
         self.retry_after = retry_after
 
 
-class TimeoutError(ProviderError):
-    """Request timeout error."""
+class JustLLMsTimeoutError(ProviderError):
+    """Request timeout error from an LLM provider or HTTP layer."""
 
     def __init__(
         self,
@@ -92,6 +92,11 @@ class TimeoutError(ProviderError):
     ):
         super().__init__(message, **kwargs)
         self.timeout_seconds = timeout_seconds
+
+
+# Backward-compatible alias. Prefer JustLLMsTimeoutError to avoid shadowing
+# the built-in TimeoutError when importing from this module.
+TimeoutError = JustLLMsTimeoutError
 
 
 class AuthenticationError(ProviderError):
