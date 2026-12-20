@@ -83,6 +83,13 @@ class TestMakeCacheKey:
         key2 = make_cache_key("p", "m", messages, {"temperature": 0.5, "seed": None})
         assert key1 == key2
 
+    def test_end_user_identifier_ignored(self):
+        messages = [_msg("hello")]
+        key1 = make_cache_key("p", "m", messages, {"temperature": 0.5})
+        key2 = make_cache_key("p", "m", messages, {"temperature": 0.5, "user": "user-a"})
+        key3 = make_cache_key("p", "m", messages, {"temperature": 0.5, "user": "user-b"})
+        assert key1 == key2 == key3
+
 
 # ---------------------------------------------------------------------------
 # InMemoryCache
@@ -295,6 +302,16 @@ class TestClientCaching:
         # Cost is estimated before caching, so it round-trips too.
         assert first.usage.estimated_cost == pytest.approx(0.001 * 10 / 1000 + 0.002 * 5 / 1000)
         assert second.usage.estimated_cost == first.usage.estimated_cost
+
+    def test_cache_hit_ignores_end_user_identifier(self):
+        client, provider = _make_client({"enabled": True})
+        messages = [{"role": "user", "content": "hello"}]
+
+        client.completion.create(messages=messages, provider="fake", user="alice")
+        cached = client.completion.create(messages=messages, provider="fake", user="bob")
+
+        assert provider.call_count == 1
+        assert cached.cached is True
 
     def test_cache_hit_via_routed_path(self):
         client, provider = _make_client({"enabled": True})

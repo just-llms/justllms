@@ -12,7 +12,17 @@ if TYPE_CHECKING:
 
 # Keys that control caching/transport behavior and must never affect cache keys.
 _KEY_EXCLUDED_PARAMS = frozenset(
-    {"cache", "cache_ttl", "stream", "tools", "tool_choice", "execute_tools", "timeout"}
+    {
+        "cache",
+        "cache_ttl",
+        "stream",
+        "tools",
+        "tool_choice",
+        "execute_tools",
+        "timeout",
+        # OpenAI-style end-user id for abuse tracking; does not affect model output.
+        "user",
+    }
 )
 
 
