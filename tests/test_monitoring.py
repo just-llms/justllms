@@ -317,6 +317,12 @@ class TestClientIntegration:
         content = "".join(chunk.content or "" for chunk in stream)
         assert content == "hello"
 
+        assert client.usage.request_count == 1
+        records = client.usage.get_records()
+        assert records[0].streamed is True
+        assert records[0].total_tokens == 150
+        assert client.usage.total_cost == pytest.approx(EXPECTED_COST_PER_CALL)
+
         final = stream.get_final_response()
         assert final.usage is not None
 
@@ -324,10 +330,6 @@ class TestClientIntegration:
         stream.get_final_response()
 
         assert client.usage.request_count == 1
-        records = client.usage.get_records()
-        assert records[0].streamed is True
-        assert records[0].total_tokens == 150
-        assert client.usage.total_cost == pytest.approx(EXPECTED_COST_PER_CALL)
 
 
 class TestSyncStreamOnComplete:
@@ -355,6 +357,17 @@ class TestSyncStreamOnComplete:
 
         assert len(calls) == 1
         assert calls[0].usage.total_tokens == final.usage.total_tokens
+
+    def test_on_complete_fires_when_stream_fully_iterated(self) -> None:
+        calls: List[Any] = []
+        stream = self._make_stream(calls.append)
+
+        content = "".join(chunk.content or "" for chunk in stream)
+        assert content == "hi"
+        assert len(calls) == 1
+
+        stream.get_final_response()
+        assert len(calls) == 1
 
     def test_on_complete_errors_are_swallowed(self) -> None:
         def boom(_response: Any) -> None:
