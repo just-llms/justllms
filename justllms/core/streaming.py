@@ -216,6 +216,7 @@ class SyncStreamResponse:
             yield chunk
 
         self.accumulator.mark_complete()
+        self._emit_on_complete_if_ready()
 
     def drain(self) -> None:
         """Consume remaining chunks without yielding.
@@ -234,6 +235,20 @@ class SyncStreamResponse:
             for chunk in self.raw_stream:
                 self.accumulator.accumulate(chunk)
             self.accumulator.mark_complete()
+            self._emit_on_complete_if_ready()
+
+    def _emit_on_complete_if_ready(self) -> None:
+        """Invoke on_complete exactly once after the stream is fully consumed."""
+        if not self.accumulator.completed:
+            return
+        if self.on_complete is None or self._on_complete_fired:
+            return
+        response = self.accumulator.to_completion_response()
+        self._on_complete_fired = True
+        try:
+            self.on_complete(response)
+        except Exception as exc:  # noqa: BLE001 - callback must never break streaming
+            logger.warning("Stream on_complete callback failed: %s", exc)
 
     def get_final_response(self) -> "CompletionResponse":
         """Get final CompletionResponse.
@@ -245,11 +260,5 @@ class SyncStreamResponse:
         """
         if not self.accumulator.completed:
             self.drain()
-        response = self.accumulator.to_completion_response()
-        if self.on_complete is not None and not self._on_complete_fired:
-            self._on_complete_fired = True
-            try:
-                self.on_complete(response)
-            except Exception as exc:  # noqa: BLE001 - callback must never break streaming
-                logger.warning("Stream on_complete callback failed: %s", exc)
-        return response
+        self._emit_on_complete_if_ready()
+        return self.accumulator.to_completion_response()
