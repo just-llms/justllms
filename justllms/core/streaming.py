@@ -42,6 +42,7 @@ def parse_sse_stream(
         ProviderError: If the streaming request fails.
     """
     from justllms.exceptions import ProviderError
+    from justllms.exceptions import TimeoutError as JustLLMsTimeoutError
 
     try:
         with httpx.Client(timeout=timeout) as client, client.stream(
@@ -56,6 +57,11 @@ def parse_sse_stream(
                 elif line.strip() == "data: [DONE]":
                     break
     except (httpx.HTTPError, httpx.RequestError) as e:
+        if isinstance(e, httpx.TimeoutException):
+            raise JustLLMsTimeoutError(
+                f"{error_prefix} timed out: {e}",
+                timeout_seconds=timeout,
+            ) from e
         raise ProviderError(f"{error_prefix} failed: {str(e)}") from e
 
 
