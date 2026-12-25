@@ -63,9 +63,24 @@ class DiskCache(BaseCacheBackend):
                 self._conn.commit()
                 self._misses += 1
                 return None
+
+        try:
+            loaded = json.loads(value_text)
+        except json.JSONDecodeError:
+            self.delete(key)
+            with self._lock:
+                self._misses += 1
+            return None
+
+        if not isinstance(loaded, dict):
+            self.delete(key)
+            with self._lock:
+                self._misses += 1
+            return None
+
+        with self._lock:
             self._hits += 1
-        loaded = json.loads(value_text)
-        return loaded if isinstance(loaded, dict) else None
+        return loaded
 
     def set(self, key: str, value: Dict[str, Any], ttl: Optional[float] = None) -> None:
         """Store a value, occasionally purging expired rows."""
