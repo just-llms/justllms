@@ -1,7 +1,8 @@
-"""Tests for tool calling on Grok, DeepSeek, and Ollama providers."""
+"""Tests for tool calling on Google, Grok, DeepSeek, and Ollama providers."""
 
 from justllms.core.models import Message, ProviderConfig, Role
 from justllms.providers.deepseek import DeepSeekProvider
+from justllms.providers.google import GoogleProvider
 from justllms.providers.grok import GrokProvider
 from justllms.providers.ollama import OllamaProvider
 from justllms.tools.adapters.ollama import OllamaToolAdapter
@@ -54,6 +55,31 @@ def test_grok_catalog_is_current():
     # Retired slugs remain as legacy aliases for backward compatibility.
     assert "grok-4" in models
     assert "legacy" in models["grok-4"].tags
+
+
+def test_google_replays_thought_signature_on_the_original_function_call():
+    google = GoogleProvider(ProviderConfig(name="google", api_key="k"))
+    adapter = google.get_tool_adapter()
+    parts = [
+        {
+            "functionCall": {"name": "weather", "args": {"city": "Paris"}},
+            "thoughtSignature": "c2lnbmF0dXJl",
+        },
+        {"functionCall": {"name": "weather", "args": {"city": "Lima"}}},
+    ]
+
+    calls = adapter.extract_tool_calls({"candidates": [{"content": {"parts": parts}}]})
+    assert calls[0].arguments == {"city": "Paris"}
+    assert "c2lnbmF0dXJl" not in calls[0].model_dump_json()
+
+    message = adapter.format_tool_calls_message(calls)
+    assert google._format_messages([message])["contents"] == [{"role": "model", "parts": parts}]
+
+
+def test_google_formats_plain_tool_call_without_a_signature():
+    google = GoogleProvider(ProviderConfig(name="google", api_key="k"))
+    message = google.get_tool_adapter().format_tool_calls_message([ToolCall(name="ping")])
+    assert message.content == [{"functionCall": {"name": "ping", "args": {}}}]
 
 
 # --------------------------------------------------------------------------- #
