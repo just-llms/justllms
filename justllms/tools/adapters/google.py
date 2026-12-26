@@ -1,9 +1,16 @@
 import json
 from typing import Any, Dict, List, Optional, Union
 
+from pydantic import Field
+
 from justllms.core.models import Message, Role
 from justllms.tools.adapters.base import BaseToolAdapter
 from justllms.tools.models import Tool, ToolCall, ToolResult
+
+
+class _GoogleToolCall(ToolCall):
+    # Gemini requires the signature on the same part when replaying parallel calls.
+    thought_signature: Optional[str] = Field(default=None, exclude=True, repr=False)
 
 
 class GoogleToolAdapter(BaseToolAdapter):
@@ -169,7 +176,7 @@ class GoogleToolAdapter(BaseToolAdapter):
         Returns:
             List of ToolCall objects.
         """
-        tool_calls = []
+        tool_calls: List[ToolCall] = []
 
         # Navigate Gemini's response structure
         candidates = response.get("candidates", [])
@@ -185,11 +192,12 @@ class GoogleToolAdapter(BaseToolAdapter):
                     # Extract arguments
                     args = function_call.get("args", {})
 
-                    tool_call = ToolCall(
+                    tool_call = _GoogleToolCall(
                         id=f"call_{function_call.get('name', 'unknown')}",
                         name=function_call.get("name", ""),
                         arguments=args,
                         raw_arguments=json.dumps(args),
+                        thought_signature=part.get("thoughtSignature"),
                     )
                     tool_calls.append(tool_call)
 
@@ -243,7 +251,9 @@ class GoogleToolAdapter(BaseToolAdapter):
 
         parts = []
         for tc in tool_calls:
-            part = {"functionCall": {"name": tc.name, "args": tc.arguments}}
+            part: Dict[str, Any] = {"functionCall": {"name": tc.name, "args": tc.arguments}}
+            if isinstance(tc, _GoogleToolCall) and tc.thought_signature is not None:
+                part["thoughtSignature"] = tc.thought_signature
             parts.append(part)
 
         # Pass parts list directly for GoogleProvider to handle
