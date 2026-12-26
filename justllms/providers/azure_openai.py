@@ -87,8 +87,8 @@ class AzureOpenAIProvider(BaseProvider):
             max_context_length=272000,
             supports_functions=True,
             supports_vision=True,
-            cost_per_1k_prompt_tokens=1.25,
-            cost_per_1k_completion_tokens=10.0,
+            cost_per_1k_prompt_tokens=0.00125,
+            cost_per_1k_completion_tokens=0.01,
             tags=["flagship", "reasoning", "multimodal", "long-context"],
         ),
         "gpt-5-mini": ModelInfo(
@@ -120,8 +120,8 @@ class AzureOpenAIProvider(BaseProvider):
             max_context_length=128000,
             supports_functions=True,
             supports_vision=True,
-            cost_per_1k_prompt_tokens=0.8,
-            cost_per_1k_completion_tokens=3.2,
+            cost_per_1k_prompt_tokens=0.0008,
+            cost_per_1k_completion_tokens=0.0032,
             tags=["chat", "multimodal"],
         ),
         "gpt-4o": ModelInfo(
@@ -153,8 +153,8 @@ class AzureOpenAIProvider(BaseProvider):
             max_context_length=200000,
             supports_functions=True,
             supports_vision=False,
-            cost_per_1k_prompt_tokens=3.0,
-            cost_per_1k_completion_tokens=12.0,
+            cost_per_1k_prompt_tokens=0.003,
+            cost_per_1k_completion_tokens=0.012,
             tags=["reasoning", "complex-tasks", "long-context"],
         ),
         "o3": ModelInfo(
@@ -164,8 +164,8 @@ class AzureOpenAIProvider(BaseProvider):
             max_context_length=200000,
             supports_functions=True,
             supports_vision=False,
-            cost_per_1k_prompt_tokens=15.0,
-            cost_per_1k_completion_tokens=60.0,
+            cost_per_1k_prompt_tokens=0.015,
+            cost_per_1k_completion_tokens=0.06,
             tags=["reasoning", "advanced", "complex-tasks"],
         ),
         "gpt-35-turbo": ModelInfo(
