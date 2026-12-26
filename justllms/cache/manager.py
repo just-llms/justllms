@@ -145,6 +145,17 @@ class ResponseCache:
         """Remove all cached responses."""
         self.backend.clear()
 
+    def invalidate(
+        self,
+        provider: str,
+        model: str,
+        messages: List[Message],
+        params: Dict[str, Any],
+    ) -> None:
+        """Remove a single cached response for the given request, if present."""
+        key = make_cache_key(provider, model, messages, params)
+        self.backend.delete(key)
+
     @property
     def stats(self) -> Dict[str, Any]:
         """Return backend statistics."""
