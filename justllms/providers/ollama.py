@@ -586,7 +586,11 @@ class OllamaProvider(BaseProvider):
                     if chunk is not None:
                         yield chunk
         except (httpx.HTTPError, httpx.RequestError) as e:
-            raise ProviderError(f"Ollama streaming request failed: {str(e)}") from e
+            from justllms.core.streaming import raise_stream_transport_error
+
+            raise_stream_transport_error(
+                e, error_prefix="Ollama streaming request", timeout=timeout
+            )
 
     def stream(
         self,

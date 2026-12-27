@@ -14,6 +14,28 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def raise_stream_transport_error(
+    exc: BaseException,
+    *,
+    error_prefix: str,
+    timeout: Optional[float] = None,
+) -> None:
+    """Map httpx streaming transport errors to library exceptions.
+
+    Timeouts are raised as :class:`~justllms.exceptions.TimeoutError` so routing
+    failover can classify them; other failures become :class:`ProviderError`.
+    """
+    from justllms.exceptions import ProviderError
+    from justllms.exceptions import TimeoutError as JustLLMsTimeoutError
+
+    if isinstance(exc, httpx.TimeoutException):
+        raise JustLLMsTimeoutError(
+            f"{error_prefix} timed out: {exc}",
+            timeout_seconds=timeout,
+        ) from exc
+    raise ProviderError(f"{error_prefix} failed: {exc}") from exc
+
+
 def parse_sse_stream(
     url: str,
     payload: Dict[str, Any],
@@ -40,9 +62,8 @@ def parse_sse_stream(
 
     Raises:
         ProviderError: If the streaming request fails.
+        TimeoutError: If the streaming request times out.
     """
-    from justllms.exceptions import ProviderError
-
     try:
         with httpx.Client(timeout=timeout) as client, client.stream(
             "POST", url, json=payload, headers=headers
@@ -56,7 +77,7 @@ def parse_sse_stream(
                 elif line.strip() == "data: [DONE]":
                     break
     except (httpx.HTTPError, httpx.RequestError) as e:
-        raise ProviderError(f"{error_prefix} failed: {str(e)}") from e
+        raise_stream_transport_error(e, error_prefix=error_prefix, timeout=timeout)
 
 
 class StreamChunk:
