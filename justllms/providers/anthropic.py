@@ -471,8 +471,6 @@ class AnthropicProvider(BaseProvider):
         Raises:
             ProviderError: If the streaming request fails.
         """
-        from justllms.exceptions import ProviderError
-
         try:
             with httpx.Client(timeout=timeout) as client, client.stream(
                 "POST", url, json=payload, headers=headers
@@ -480,7 +478,11 @@ class AnthropicProvider(BaseProvider):
                 response.raise_for_status()
                 yield from self._iter_anthropic_chunks(response.iter_lines())
         except (httpx.HTTPError, httpx.RequestError) as e:
-            raise ProviderError(f"Anthropic streaming request failed: {str(e)}") from e
+            from justllms.core.streaming import raise_stream_transport_error
+
+            raise_stream_transport_error(
+                e, error_prefix="Anthropic streaming request", timeout=timeout
+            )
 
     def stream(
         self,
