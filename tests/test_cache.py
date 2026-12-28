@@ -401,6 +401,29 @@ class TestClientCaching:
         assert stats["size"] == 0
         assert provider.call_count == 0
 
+    def test_undeserializable_cache_entry_is_evicted_and_retried(self):
+        client, provider = _make_client({"enabled": True})
+        assert client.cache is not None
+        messages = [{"role": "user", "content": "hello"}]
+
+        validated = client.completion.create(messages=messages, provider="fake")
+        assert provider.call_count == 1
+        assert validated.cached is False
+
+        # Poison the stored row with a shape that no longer deserializes.
+        key = make_cache_key("fake", validated.model, [_msg("hello")], {})
+        client.cache.backend.set(key, {"choices": "not-a-list"}, ttl=None)
+
+        recovered = client.completion.create(messages=messages, provider="fake")
+        assert provider.call_count == 2
+        assert recovered.cached is False
+        assert recovered.content == "response-2"
+
+        cached_again = client.completion.create(messages=messages, provider="fake")
+        assert provider.call_count == 2
+        assert cached_again.cached is True
+        assert cached_again.content == "response-2"
+
     def test_tools_never_touch_cache(self):
         from justllms.tools import tool
 

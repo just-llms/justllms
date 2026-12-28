@@ -556,10 +556,23 @@ class Client:
         if cache_enabled and self.cache is not None:
             cached_data = self.cache.get(provider_name, model, messages, kwargs)
             if cached_data is not None:
-                logger.debug(
-                    "Response cache hit for provider '%s', model '%s'", provider_name, model
-                )
-                return _response_from_cache_dict(cached_data)
+                try:
+                    response = _response_from_cache_dict(cached_data)
+                except Exception as exc:  # noqa: BLE001 — bad cache rows must not block requests
+                    logger.warning(
+                        "Discarding undecodable cache entry for provider '%s', model '%s': %s",
+                        provider_name,
+                        model,
+                        exc,
+                    )
+                    self.cache.delete_request(provider_name, model, messages, kwargs)
+                else:
+                    logger.debug(
+                        "Response cache hit for provider '%s', model '%s'",
+                        provider_name,
+                        model,
+                    )
+                    return response
 
         completion_response = self._complete_with_fallback(
             messages=messages,
