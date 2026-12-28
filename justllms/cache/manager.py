@@ -141,6 +141,17 @@ class ResponseCache:
         effective_ttl = ttl if ttl is not None else self.default_ttl
         self.backend.set(key, value, ttl=effective_ttl)
 
+    def delete_request(
+        self,
+        provider: str,
+        model: str,
+        messages: List[Message],
+        params: Dict[str, Any],
+    ) -> None:
+        """Remove the cached entry for a completion request, if present."""
+        key = make_cache_key(provider, model, messages, params)
+        self.backend.delete(key)
+
     def clear(self) -> None:
         """Remove all cached responses."""
         self.backend.clear()
