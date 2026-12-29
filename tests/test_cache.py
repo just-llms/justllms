@@ -145,6 +145,16 @@ class TestInMemoryCache:
         assert stats["misses"] == 1
         assert stats["size"] == 1
 
+    def test_non_dict_entry_evicted(self):
+        cache = InMemoryCache()
+        with cache._lock:
+            cache._data["bad"] = ("not-a-dict", None)
+        assert cache.get("bad") is None
+        assert len(cache) == 0
+        stats = cache.stats
+        assert stats["misses"] == 1
+        assert stats["hits"] == 0
+
     def test_thread_safety_smoke(self):
         cache = InMemoryCache(max_size=50)
         errors: List[Exception] = []
@@ -386,6 +396,32 @@ class TestClientCaching:
         assert provider.call_count == 1
         assert second.cached is True
         assert second.content == first.content
+
+    def test_undecodable_cache_entry_invalidated(self):
+        client, provider = _make_client({"enabled": True})
+        messages = [{"role": "user", "content": "hello"}]
+        assert client.cache is not None
+
+        # Seed a structurally invalid payload that passes backend.get but fails
+        # CompletionResponse reconstruction.
+        client.cache.set(
+            "fake",
+            "fake-model",
+            [_msg("hello")],
+            {},
+            {"choices": "not-a-list"},
+        )
+
+        response = client.completion.create(messages=messages, provider="fake")
+        assert response.cached is False
+        assert provider.call_count == 1
+        assert response.content == "response-1"
+
+        # Bad entry was dropped and replaced with a valid cached response.
+        cached = client.completion.create(messages=messages, provider="fake")
+        assert provider.call_count == 1
+        assert cached.cached is True
+        assert cached.content == response.content
 
     def test_streaming_never_touches_cache(self):
         client, provider = _make_client({"enabled": True})

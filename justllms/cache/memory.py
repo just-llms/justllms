@@ -41,6 +41,11 @@ class InMemoryCache(BaseCacheBackend):
                 del self._data[key]
                 self._misses += 1
                 return None
+            if not isinstance(value, dict):
+                # Corrupt or legacy payloads should not break callers.
+                del self._data[key]
+                self._misses += 1
+                return None
             self._data.move_to_end(key)
             self._hits += 1
             return value
