@@ -408,3 +408,52 @@ class TestClientFallback:
         )
         assert response.provider == "b"
         assert response.fallback_used is True
+
+
+class TestClientDefaults:
+    def test_default_provider_and_model_used_when_omitted(self):
+        provider_a = FakeProvider("a", ["model-a"])
+        provider_b = FakeProvider("b", ["model-b"])
+        client = Client(
+            config={"providers": {}, "routing": {}},
+            providers={"a": provider_a, "b": provider_b},
+            default_provider="b",
+            default_model="model-b",
+        )
+        response = client.completion.create(messages=[{"role": "user", "content": "hi"}])
+        assert response.provider == "b"
+        assert response.model == "model-b"
+        assert provider_b.calls == [{"model": "model-b", "kwargs": {}}]
+        assert provider_a.calls == []
+
+    def test_default_model_provider_slash_form(self):
+        provider_a = FakeProvider("a", ["model-a"])
+        provider_b = FakeProvider("b", ["model-b"])
+        client = Client(
+            config={"providers": {}, "routing": {}},
+            providers={"a": provider_a, "b": provider_b},
+            default_model="b/model-b",
+        )
+        response = client.completion.create(messages=[{"role": "user", "content": "hi"}])
+        assert response.provider == "b"
+        assert response.model == "model-b"
+        assert provider_b.calls
+
+    def test_per_request_args_override_client_defaults(self):
+        provider_a = FakeProvider("a", ["model-a"])
+        provider_b = FakeProvider("b", ["model-b"])
+        client = Client(
+            config={"providers": {}, "routing": {}},
+            providers={"a": provider_a, "b": provider_b},
+            default_provider="b",
+            default_model="model-b",
+        )
+        response = client.completion.create(
+            messages=[{"role": "user", "content": "hi"}],
+            provider="a",
+            model="model-a",
+        )
+        assert response.provider == "a"
+        assert response.model == "model-a"
+        assert provider_a.calls
+        assert provider_b.calls == []
