@@ -8,10 +8,12 @@ import pytest
 
 from justllms import Client
 from justllms.core.base import BaseProvider, BaseResponse
+from justllms.core.completion import CompletionResponse
 from justllms.core.models import Choice, Message, ModelInfo, ProviderConfig, Role, Usage
 from justllms.core.streaming import StreamChunk, SyncStreamResponse
 from justllms.exceptions import BudgetExceededError
 from justllms.monitoring import BudgetConfig, BudgetManager, UsageTracker
+from justllms.tools import tool
 
 # Cost per call with the fake provider's pricing and usage below:
 # 100/1000 * 0.01 + 50/1000 * 0.02 = 0.002
@@ -307,6 +309,47 @@ class TestClientIntegration:
         client.completion.create(messages=MESSAGES, provider="fake", model="fake-model")
         with pytest.raises(BudgetExceededError) as exc_info:
             client.completion.create(messages=MESSAGES, provider="fake", model="fake-model")
+        assert exc_info.value.limit_type == "cost"
+
+    def test_tool_completion_records_estimated_cost(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        @tool
+        def add(a: int, b: int) -> int:
+            """Add two numbers."""
+            return a + b
+
+        client = make_client(
+            config={"providers": {}, "budget": {"max_cost": EXPECTED_COST_PER_CALL / 2}}
+        )
+
+        def fake_create_with_tools(**kwargs: Any) -> CompletionResponse:
+            return CompletionResponse(
+                id="resp-tools",
+                model="fake-model",
+                choices=[
+                    Choice(
+                        index=0,
+                        message=Message(role=Role.ASSISTANT, content="hello"),
+                        finish_reason="stop",
+                    )
+                ],
+                usage=make_usage(),
+                provider="fake",
+            )
+
+        monkeypatch.setattr(client.completion, "_create_with_tools", fake_create_with_tools)
+        response = client.completion.create(
+            messages=MESSAGES, provider="fake", model="fake-model", tools=[add]  # type: ignore[list-item]
+        )
+        assert response.usage is not None
+        assert response.usage.estimated_cost == pytest.approx(EXPECTED_COST_PER_CALL)
+        assert client.usage.request_count == 1
+        assert client.usage.total_cost == pytest.approx(EXPECTED_COST_PER_CALL)
+
+        # The recorded cost must count toward the max_cost budget.
+        with pytest.raises(BudgetExceededError) as exc_info:
+            client.completion.create(
+                messages=MESSAGES, provider="fake", model="fake-model", tools=[add]  # type: ignore[list-item]
+            )
         assert exc_info.value.limit_type == "cost"
 
     def test_streaming_usage_recorded(self) -> None:
