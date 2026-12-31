@@ -628,6 +628,12 @@ class OllamaProvider(BaseProvider):
     def supports_streaming_for_model(self, model: str) -> bool:
         """Check if model supports streaming.
 
-        All Ollama models support streaming.
+        All Ollama models support streaming. Unlike catalog lookups via
+        ``get_available_models()``, ad-hoc tags (for example custom ``:latest``
+        pulls) are accepted here so behavior matches ``complete()`` and
+        ``stream()``.
         """
-        return model in self.get_available_models()
+        if not isinstance(model, str) or not model.strip():
+            return False
+        allowed = self._get_allowed_models()
+        return allowed is None or model in allowed
