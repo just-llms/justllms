@@ -216,6 +216,41 @@ class TestDiskCache:
         assert stats["size"] == 1
         cache.close()
 
+    def test_corrupt_json_evicted(self, tmp_path):
+        cache = DiskCache(path=tmp_path / "cache.db")
+        now = time.time()
+        with cache._lock:
+            cache._conn.execute(
+                "INSERT INTO response_cache (key, value, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                ("bad-json", "{not valid json", None, now),
+            )
+            cache._conn.commit()
+
+        assert cache.get("bad-json") is None
+        assert cache.get("bad-json") is None
+        stats = cache.stats
+        assert stats["misses"] == 2
+        assert stats["hits"] == 0
+        assert stats["size"] == 0
+        cache.close()
+
+    def test_non_dict_json_evicted(self, tmp_path):
+        cache = DiskCache(path=tmp_path / "cache.db")
+        now = time.time()
+        with cache._lock:
+            cache._conn.execute(
+                "INSERT INTO response_cache (key, value, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                ("bad-shape", '"just-a-string"', None, now),
+            )
+            cache._conn.commit()
+
+        assert cache.get("bad-shape") is None
+        stats = cache.stats
+        assert stats["misses"] == 1
+        assert stats["hits"] == 0
+        assert stats["size"] == 0
+        cache.close()
+
 
 # ---------------------------------------------------------------------------
 # Client integration
