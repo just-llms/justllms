@@ -261,6 +261,20 @@ def test_ollama_format_passthrough_structured_output():
     assert payload["options"]["num_predict"] == 64
 
 
+def test_ollama_validate_model_accepts_adhoc_tags():
+    provider = OllamaProvider(ProviderConfig(name="ollama"))
+    assert provider.validate_model("my-custom:latest") is True
+    assert provider.validate_model("hf.co/user/model:q4") is True
+    assert provider.validate_model("") is False
+    assert provider.validate_model("   ") is False
+
+
+def test_ollama_validate_model_respects_allowed_models():
+    provider = OllamaProvider(ProviderConfig(name="ollama", allowed_models=["llama3.1:8b"]))
+    assert provider.validate_model("llama3.1:8b") is True
+    assert provider.validate_model("mistral") is False
+
+
 def test_openai_adapter_handles_null_tool_calls():
     adapter = OpenAIToolAdapter()
     response = {
