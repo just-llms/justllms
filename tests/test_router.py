@@ -2,6 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from justllms.core.models import ProviderConfig
+from justllms.providers.ollama import OllamaProvider
 from justllms.routing.router import Router
 
 
@@ -28,3 +30,11 @@ def test_route_provider_prefix_still_works():
 def test_route_unknown_slash_model_raises():
     with pytest.raises(ValueError, match="not found in any available provider"):
         Router().route([], model="nope/x", providers={"ollama": _provider("llama3")})
+
+
+def test_route_ollama_adhoc_model_tag():
+    ollama = OllamaProvider(ProviderConfig(name="ollama"))
+    assert Router().route([], model="ollama/my-custom:latest", providers={"ollama": ollama}) == (
+        "ollama",
+        "my-custom:latest",
+    )

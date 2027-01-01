@@ -88,6 +88,21 @@ class OllamaProvider(BaseProvider):
         """
         return "ollama"
 
+    def validate_model(self, model: str) -> bool:
+        """Return whether ``model`` may be used with this Ollama instance.
+
+        Catalog lookups via :meth:`get_available_models` can be stale or empty
+        when the daemon is unreachable. Ad-hoc tags (custom ``:latest`` pulls,
+        Hugging Face paths, and so on) are accepted when they are not blocked by
+        ``allowed_models``, matching :meth:`complete` and :meth:`stream`.
+        """
+        if not isinstance(model, str) or not model.strip():
+            return False
+        if model in self.get_available_models():
+            return True
+        allowed = self._get_allowed_models()
+        return allowed is None or model in allowed
+
     def get_available_models(self) -> dict[str, ModelInfo]:
         """Retrieve all available Ollama models from the local instance.
 
