@@ -369,6 +369,11 @@ class Client:
         if self.budget is not None:
             self.budget.check()
 
+        if model is None and self.default_model is not None:
+            model = self.default_model
+        if provider is None and self.default_provider is not None:
+            provider = self.default_provider
+
         # Per-request failover override; popped so it never reaches provider payloads.
         fallback_override: Optional[bool] = kwargs.pop("fallback", None)
 
