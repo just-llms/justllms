@@ -89,8 +89,7 @@ class Router:
         # First, try configured fallback if provided
         if self.fallback_provider and self.fallback_model and self.fallback_provider in providers:
             provider = providers[self.fallback_provider]
-            available_models = provider.get_available_models()
-            if self.fallback_model in available_models:
+            if provider.validate_model(self.fallback_model):
                 return self.fallback_provider, self.fallback_model
 
         # Fall back to first available provider and model

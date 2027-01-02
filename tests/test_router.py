@@ -28,3 +28,13 @@ def test_route_provider_prefix_still_works():
 def test_route_unknown_slash_model_raises():
     with pytest.raises(ValueError, match="not found in any available provider"):
         Router().route([], model="nope/x", providers={"ollama": _provider("llama3")})
+
+
+def test_route_fallback_honors_validate_model():
+    """fallback_model should use validate_model, not only the models catalog."""
+    provider = SimpleNamespace(
+        validate_model=lambda m: m == "adhoc:tag",
+        get_available_models=lambda: {"llama3": object()},
+    )
+    router = Router(fallback_provider="ollama", fallback_model="adhoc:tag")
+    assert router.route([], providers={"ollama": provider}) == ("ollama", "adhoc:tag")
